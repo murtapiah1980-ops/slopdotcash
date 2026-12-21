@@ -52,16 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: forge building
-// artifacts into out/ or --out and a broadcast script writing
-// broadcast/ (https://01dcf1f6.foundry-book.pages.dev/reference/cli/forge/build),
-// solc writing separate files only with -o and printing otherwise
-// (https://docs.soliditylang.org/en/v0.8.6/using-the-compiler.html),
-// anchor build emitting target/idl and target/deploy while idl fetch
-// names its -o file (https://www.anchor-lang.com/docs/references/cli),
-// and circom writing <circuit>.r1cs plus <circuit>_js under -o while
-// snarkjs setup, contribute and prove name their outputs last
-// (https://npm.io/package/snarkjs).
 describe("shellWrites blockchain tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a blockchain or smart-contract tool writes", () => {
     const cases: [string, string[]][] = [
