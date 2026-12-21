@@ -273,32 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One blockchain tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
 interface ChainScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/**
- * Scan a blockchain tool's arguments past its settings' values, so
- * `solc --bin -o gen/out Token.sol`, `forge build --out gen/out`
- * and `solana-keygen new --outfile gen/id.json` write only what they
- * name: `--out=gen/out`, `--out gen/out`, `-ogen/out` and a
- * single-dash long option all name the same setting, an option that
- * takes several values takes them all (a count of -1 takes every word
- * up to the next option), an option whose value is optional and
- * attached-only records an empty value and never swallows the operand,
- * and `--` ends the options. A letter's meaning is the tool's:
- * solc's `-o` names the output directory where cgminer's `-o` is a
- * mining-pool URL, forge's `--out` names artifacts where cast's
- * `--rpc-url` only names a node, and anchor's `-o` on `idl fetch`
- * names the IDL file where solana's `-o` on `program dump` is no
- * option at all. Option tables are read with `Object.hasOwn`, so
- * `--constructor` is an unknown flag, never a setting, and a known
- * setting's value is consumed even when it spells `--help` or
- * `--dry-run`, so neither suppresses the write it merely names.
- */
 function chainScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): ChainScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -357,17 +337,6 @@ function chainScan(args: string[], takes: Record<string, number> = {}, optional:
   return { operands, options, flags };
 }
 
-/**
- * A segment's command with a delegating runner taken off its front, and a
- * tool fetched or run by name read as the tool itself: `npx hardhat
- * compile`, `uv run brownie compile`, `python3 -m vyper -o gen/out.json
- * Token.vy`, `cargo contract build` and `cargo build-sbf
- * --sbf-out-dir gen/deploy` (cargo's subcommand says which chain tool
- * it is), `java -jar besu.jar operator generate-blockchain-config --to
- * gen/network`, `xvfb-run -a -e gen/xvfb.err forge build` (whose own
- * `-e` error file is a write too) and `timeout 60 anchor build`. A
- * package script (`pnpm run compile`) is not a chain tool.
- */
 function chainCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -478,13 +447,8 @@ function chainCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const chainNamed = ({ options }: ChainScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/**
- * A file a blockchain tool can be said to write: not stdout, a device such as /dev/null, a URL, or
- * a name only the shell can resolve.
- */
 function chainLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || target.toLowerCase() === "stdout" || target === "NULL"
@@ -493,11 +457,9 @@ function chainLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const chainTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(chainLocal).filter((target): target is string => target !== undefined))];
 
-/** The subcommand after a tool's global options, and the arguments after it: a subcommand form runs. */
 function chainSubcommand(args: string[], takes: Record<string, number> = {}): [string, string[]] {
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
@@ -515,42 +477,22 @@ function chainSubcommand(args: string[], takes: Record<string, number> = {}): [s
   return ["", []];
 }
 
-/**
- * Whether a scan only asks for help or a version, or is a dry run, so it
- * writes nothing. Read from the scan, not the raw words: `--help` or
- * `--dry-run` consumed as a known setting's value (`forge build --skip --help --out gen/out`,
- * `solc --libraries --dry-run -o gen/out Token.sol`) is a value,
- * never a request, and does not suppress the write.
- */
 const chainAsking = (scan: ChainScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version (`forge --help`, `anchor help`). */
 const chainAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's stem: `gen/Token.sol` is `gen/Token`, and a name with no extension is itself. */
 const chainStem = (file: string) => file.replace(/\.[^/.]+$/, "");
 
-/** A file's base name: `gen/Token.sol` is `Token.sol`. */
 const chainBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const chainPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A blockchain tool that names no file this guard can count: it only prints, talks to a node, or writes under the home directory. */
 const CHAIN_SILENT = (): string[] => [];
 
-/**
- * The file a blockchain tool writes when an option names it, past its
- * other settings' values: `solc --bin -o gen/out Token.sol`,
- * `vyper -f abi -o gen/Token.json Token.vy` and `solana-keygen new
- * --outfile gen/id.json`. A fixed default name counts when no option
- * does (`waffle` writes `build/`), and a default derived from the
- * input counts too (`solang compile Token.sol` writes `Token.so`).
- */
 const chainOption = (takes: Record<string, number>, outNames: string[], options: {
   optional?: string[]; silentFlags?: string[];
   defaultFile?: string | ((operands: string[]) => string | undefined);
@@ -569,7 +511,6 @@ const chainOption = (takes: Record<string, number>, outNames: string[], options:
   return chainTargets([fallback, ...extra]);
 };
 
-/** The destination operand a tool writes after its inputs: `ipfs get <cid>`, `ethkey generate gen/key`. */
 const chainOperand = (index: number, takes: Record<string, number> = {}, options: { silentFlags?: string[] } = {}) =>
   (args: string[]): string[] => {
     if (chainAskingFirst(args)) return [];
@@ -579,18 +520,9 @@ const chainOperand = (index: number, takes: Record<string, number> = {}, options
     return chainTargets([scan.operands[index]]);
   };
 
-/** A tool whose build lands in a fixed directory: `anchor build` writes `target/`, `hardhat compile` writes `artifacts/`. */
 const chainFixed = (file: string, takes: Record<string, number> = {}, silentFlags: string[] = []) =>
   chainOption(takes, [], { defaultFile: file, silentFlags });
 
-/**
- * A subcommand tool: the first operand names the subcommand (a two-word
- * name such as `idl fetch` or `move compile` wins over its first word),
- * and only the subcommands in the table write a file this guard can
- * name. Global options before the subcommand are scanned past, so
- * `solana --config gen/cli.yml program dump <id> gen/prog.so` and
- * `gaiad --home gen/node init mymoniker` read as they run.
- */
 const chainSub = (subs: Record<string, (args: string[]) => string[]>, globalTakes: Record<string, number> = {}) =>
   (args: string[]): string[] => {
     if (chainAskingFirst(args)) return [];
@@ -601,7 +533,6 @@ const chainSub = (subs: Record<string, (args: string[]) => string[]>, globalTake
     return Object.hasOwn(subs, sub) ? subs[sub]!(rest) : [];
   };
 
-/** forge: build, test and script write `out/` (or `--out`), a broadcast script also writes `broadcast/`, fmt rewrites its operands, and flatten, doc, snapshot and install name their files. */
 const chainForge = chainSub({
   build: chainOption({ o: 1, out: 1, root: 1, contracts: 1, "cache-path": 1, "build-info-path": 1, "extra-output": 1, "extra-output-files": 1, skip: 1, "evm-version": 1, "optimizer-runs": 1, remappings: 1, "lib-paths": 1, sizes: 0, names: 0 }, ["o", "out"], { defaultFile: "out" }),
   b: chainOption({ o: 1, out: 1, root: 1, contracts: 1, "cache-path": 1, skip: 1 }, ["o", "out"], { defaultFile: "out" }),
@@ -641,18 +572,15 @@ const chainForge = chainSub({
   },
 });
 
-/** cast: only `wallet new <path>` names a local file; sends, calls and encodings print or talk to a node. */
 const chainCast = chainSub({
   "wallet new": chainOperand(0, { password: 1, "unsafe-password": 1 }),
 });
 
-/** anvil: a local node writes only the state, config or socket file it is told to. */
 const chainAnvil = chainOption(
   { "dump-state": 1, state: 1, "config-out": 1, ipc: 1, "load-state": 1, "fork-url": 1, "fork-block-number": 1, port: 1, host: 1, "chain-id": 1, accounts: 1, balance: 1, mnemonic: 1, "derivation-path": 1, "gas-limit": 1, "block-time": 1, "prune-history": 0, silent: 0 },
   ["dump-state", "state", "config-out", "ipc"],
 );
 
-/** solc: `-o` names the output directory and no `-o` prints; `--link` rewrites its operands in place and `--standard-json` prints. */
 const chainSolc = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -666,7 +594,6 @@ const chainSolc = (args: string[]): string[] => {
   return chainTargets(chainNamed(scan, "o", "output-dir"));
 };
 
-/** solang: `compile` writes the program beside the source unless `-o` names a directory. */
 const chainSolang = chainSub({
   compile: chainOption(
     { o: 1, output: 1, target: 1, importpath: 1, importmap: 1, "contract-version": 1, "address-length": 1, "value-length": 1, opt: 1, "generate-object-file": 0, "no-constant-folding": 0 },
@@ -675,7 +602,6 @@ const chainSolang = chainSub({
   ),
 });
 
-/** hardhat: compile, test and run write `artifacts/`, typechain writes its types, and an Ignition deploy writes its deployment directory. */
 const chainHardhat = chainSub({
   compile: chainFixed("artifacts", { config: 1, network: 1, force: 0, quiet: 0, "show-stack-traces": 0 }),
   test: chainFixed("artifacts", { config: 1, network: 1, grep: 1, bail: 0, parallel: 0 }),
@@ -686,7 +612,6 @@ const chainHardhat = chainSub({
   init: chainOperand(0, {}),
 }, { config: 1, network: 1 });
 
-/** truffle: compile, migrate and test write `build/`; create names the file it scaffolds. */
 const chainTruffle = chainSub({
   compile: chainFixed("build", { all: 0, list: 0, quiet: 0 }, ["list"]),
   migrate: chainFixed("build", { network: 1, f: 1, to: 1, reset: 0, "dry-run": 0 }),
@@ -707,7 +632,6 @@ const chainTruffle = chainSub({
   "create test": chainFixed("test"),
 }, { network: 1, config: 1 });
 
-/** brownie and ape: compile and test write the build directory; init scaffolds the project. */
 const chainBrownie = chainSub({
   compile: chainFixed("build", { all: 0 }),
   test: chainFixed("build", { network: 1, coverage: 0, gas: 0, hypothesis: 1 }),
@@ -726,7 +650,6 @@ const chainApe = chainSub({
   init: chainFixed("ape-config.yaml", { force: 0 }),
 });
 
-/** geth: init and account write the named data directory; export names its file; a bare node writes its data directory. */
 const chainGeth = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -743,7 +666,6 @@ const chainGeth = (args: string[]): string[] => {
   return [];
 };
 
-/** besu: the operator and key exports name their destination; a running node writes its data path. */
 const chainBesu = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -758,7 +680,6 @@ const chainBesu = (args: string[]): string[] => {
   return scan.operands.length ? [] : chainTargets(chainNamed(scan, "data-path"));
 };
 
-/** A node binary that writes only the data directory it is named: erigon, reth, prysm, lighthouse, teku, lodestar, cardano-node, eclair, lnd, lightningd, electrs. */
 const chainNode = (outNames: string[], takes: Record<string, number>, writingSubs?: RegExp) =>
   (args: string[]): string[] => {
     if (chainAskingFirst(args)) return [];
@@ -769,7 +690,6 @@ const chainNode = (outNames: string[], takes: Record<string, number>, writingSub
     return chainTargets(chainNamed(scan, ...outNames));
   };
 
-/** anchor: build, test and deploy write `target/`; idl fetch names its file; keys sync rewrites Anchor.toml. */
 const chainAnchor = chainSub({
   build: chainFixed("target", { "tools-version": 1, arch: 1, "program-name": 1, verifiable: 0, "no-idl": 0, "skip-lint": 0 }),
   test: chainFixed("target", { "skip-build": 0, "skip-deploy": 0, "skip-local-validator": 0, validator: 1 }),
@@ -785,7 +705,6 @@ const chainAnchor = chainSub({
   localnet: chainFixed("test-ledger", { "skip-build": 0 }),
 }, { "provider.cluster": 1, "provider.wallet": 1 });
 
-/** solana: program dump names its file and config set rewrites the named config; the rest talks to a cluster. */
 const chainSolana = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -799,14 +718,12 @@ const chainSolana = (args: string[]): string[] => {
   return [];
 };
 
-/** solana-keygen: new, recover and grind write the keypair file they name; pubkey and verify only print. */
 const chainSolanaKeygen = chainSub({
   new: chainOption({ outfile: 1, o: 1, "word-count": 1, language: 1, silent: 0, "no-bip39-passphrase": 0, force: 0 }, ["outfile", "o"]),
   recover: chainOption({ outfile: 1, o: 1, silent: 0, force: 0 }, ["outfile", "o"]),
   grind: chainOption({ outfile: 1, o: 1, "starts-with": 1, "ends-with": 1, "num-threads": 1 }, ["outfile", "o"]),
 });
 
-/** sugar: launch, upload, deploy and update write the cache file; create-config writes config.json. */
 const chainSugar = chainSub({
   launch: chainOption({ c: 1, config: 1, k: 1, keypair: 1, r: 1, "rpc-url": 1, cache: 1, strict: 0 }, ["cache"], { defaultFile: "sugar-cache.json" }),
   upload: chainOption({ c: 1, config: 1, k: 1, keypair: 1, r: 1, "rpc-url": 1, cache: 1 }, ["cache"], { defaultFile: "sugar-cache.json" }),
@@ -815,7 +732,6 @@ const chainSugar = chainSub({
   "create-config": chainFixed("config.json"),
 });
 
-/** A Cosmos SDK daemon (gaiad, osmosisd, wasmd and kin): init, keys, genesis and start write the named home or keyring; queries and transactions talk to a node. */
 const chainCosmos = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -832,7 +748,6 @@ const chainCosmos = (args: string[]): string[] => {
   return [];
 };
 
-/** ignite: chain build names its binary, chain init and scaffold name what they create. */
 const chainIgnite = chainSub({
   "chain build": chainOption({ o: 1, output: 1, path: 1, "clear-cache": 0, "skip-proto": 0 }, ["o", "output"]),
   "chain init": chainOperand(0, { path: 1, "no-module": 0, "address-prefix": 1 }),
@@ -846,7 +761,6 @@ const chainIgnite = chainSub({
   "scaffold map": chainFixed("x", { path: 1, module: 1, signer: 1, index: 1 }),
 });
 
-/** sui: move build and test write `build/`, a publish writes Published.toml, and genesis names its config directory. */
 const chainSui = chainSub({
   "move build": chainFixed("build", { path: 1, "build-env": 1, "with-unpublished-dependencies": 0 }),
   "move test": chainFixed("build", { path: 1, filter: 1, coverage: 0, gas: 0 }),
@@ -856,7 +770,6 @@ const chainSui = chainSub({
   genesis: chainOption({ "write-config": 1, "from-config": 1, "working-dir": 1, "epoch-duration-ms": 1, force: 0 }, ["write-config"]),
 }, { "client.config": 1, config: 1 });
 
-/** aptos: move compile and test write `build/`, init writes `.aptos/`, and key generate names its file. */
 const chainAptos = chainSub({
   "move compile": chainFixed("build", { "package-dir": 1, "named-addresses": 1, "dev": 0, "skip-fetch-latest-git-deps": 0 }),
   "move test": chainFixed("build", { "package-dir": 1, filter: 1, coverage: 0 }),
@@ -867,14 +780,12 @@ const chainAptos = chainSub({
   "node run-local-testnet": chainOption({ "test-dir": 1, "force-restart": 0, "assume-yes": 0 }, ["test-dir"], { defaultFile: ".aptos" }),
 });
 
-/** stellar and soroban: contract build writes `target/`, contract init names its directory, and a snapshot names its file. */
 const chainStellar = chainSub({
   "contract build": chainFixed("target", { package: 1, manifest: 1, out: 1, "meta": 1 }),
   "contract init": chainOperand(0, { name: 1 }),
   "snapshot create": chainOption({ output: 1, address: 1, ledger: 1, network: 1 }, ["output"]),
 });
 
-/** scarb: build and test write `target/`, fmt rewrites its operands, and add or remove rewrites Scarb.toml. */
 const chainScarb = chainSub({
   build: chainFixed("target", { package: 1, workspace: 0, release: 0, "target-dir": 1 }),
   test: chainFixed("target", { package: 1, workspace: 0, filter: 1 }),
@@ -889,7 +800,6 @@ const chainScarb = chainSub({
   remove: chainFixed("Scarb.toml", { dev: 0 }),
 });
 
-/** starkli: a keystore names its file and an account fetch names its output; declares and invokes talk to a node. */
 const chainStarkli = chainSub({
   "signer keystore": (args) => {
     const [action, rest] = chainSubcommand(args);
@@ -899,7 +809,6 @@ const chainStarkli = chainSub({
   "account fetch": chainOption({ output: 1, o: 1, rpc: 1, network: 1 }, ["output", "o"]),
 });
 
-/** nargo: compile, test, execute and prove write `target/`; check writes Prover.toml and codegen-verifier writes the verifier contract. */
 const chainNargo = chainSub({
   compile: chainFixed("target", { program: 1, "program-dir": 1, "silence-warnings": 0 }),
   test: chainFixed("target", { "program-dir": 1, "show-output": 0 }),
@@ -916,7 +825,6 @@ const chainNargo = chainSub({
   },
 });
 
-/** circom: each output flag writes its derived file in the `-o` directory; no flag only prints constraint counts. */
 const chainCircom = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -935,7 +843,6 @@ const chainCircom = (args: string[]): string[] => {
   return chainTargets(out);
 };
 
-/** snarkjs: setup, contribute, export and prove name their output operand last (prove names proof and public signals); verify, info and print only read. */
 const chainSnarkjs = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, { name: 1, entropy: 1, v: 0, verbose: 0 });
@@ -948,7 +855,6 @@ const chainSnarkjs = (args: string[]): string[] => {
   return chainTargets(scan.operands.slice(-1));
 };
 
-/** A Substrate node (polkadot, kusama, moonbeam and kin): it writes its base path; build-spec and key generate only print, and export-blocks names its file. */
 const chainSubstrate = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -964,7 +870,6 @@ const chainSubstrate = (args: string[]): string[] => {
   return scan.operands.length ? [] : chainTargets(chainNamed(scan, "base-path", "d"));
 };
 
-/** bitcoin-cli: dumpwallet and backupwallet name their file; the rest talks to bitcoind. */
 const chainBitcoinCli = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, { datadir: 1, conf: 1, rpcconnect: 1, rpcport: 1, rpcuser: 1, rpcpassword: 1, rpcwallet: 1, named: 0, stdin: 0, generate: 0 });
@@ -973,7 +878,6 @@ const chainBitcoinCli = (args: string[]): string[] => {
   return /^(?:dumpwallet|backupwallet)$/.test(sub ?? "") ? chainTargets([file]) : [];
 };
 
-/** cardano-cli: key generation and transaction building name their files; queries only print, and a signing key named to sign is an input, never the output. */
 const chainCardanoCli = (args: string[]): string[] => {
   if (chainAskingFirst(args)) return [];
   const scan = chainScan(args, {
@@ -997,7 +901,6 @@ const chainCardanoCli = (args: string[]): string[] => {
   return chainTargets(chainNamed(scan, ...names));
 };
 
-/** goal: account, wallet and node write the named data directory; clerk and app talk to algod. */
 const chainGoal = chainSub({
   "account new": chainOption({ datadir: 1, d: 1 }, ["datadir", "d"]),
   "wallet new": chainOption({ datadir: 1, d: 1 }, ["datadir", "d"]),
@@ -1005,13 +908,11 @@ const chainGoal = chainSub({
   "node create": chainOption({ datadir: 1, d: 1, r: 1, network: 1, template: 1 }, ["datadir", "d"]),
 });
 
-/** flow: init writes flow.json and the emulator writes its database directory. */
 const chainFlow = chainSub({
   init: chainFixed("flow.json", { reset: 0, config: 1 }),
   emulator: chainOption({ dbpath: 1, port: 1, "grpc-port": 1, "rest-port": 1, "service-signing-key": 1, verbose: 0 }, ["dbpath"], { defaultFile: "flowdb" }),
 });
 
-/** ipfs: get writes the file or directory it names (the cid itself by default); add, pin and files write only the repo or MFS. */
 const chainIpfs = chainSub({
   get: (args) => {
     const scan = chainScan(args, { o: 1, output: 1, a: 0, archive: 0, C: 0, compress: 0, "compression-level": 1 });
@@ -1022,7 +923,6 @@ const chainIpfs = chainSub({
   },
 });
 
-/** lotus: the daemon writes its repo and chain export names its CAR file; wallet and mpool talk to the daemon. */
 const chainLotus = chainSub({
   daemon: chainOption({ repo: 1, "config": 1, "genesis": 1, "import-snapshot": 1, "bootstrap": 0 }, ["repo"]),
   "chain export": chainOperand(0, { tipset: 1, "skip-old-msgs": 0, "recent-stateroots": 1 }),
@@ -1032,7 +932,6 @@ const chainForest = chainSub({
   daemon: chainOption({ "data-dir": 1, config: 1, "import-snapshot": 1 }, ["data-dir"]),
 });
 
-/** chia: plots create writes its final and temporary directories; keys, farm and wallet write under the home directory. */
 const chainChia = chainSub({
   "plots create": chainOption(
     { d: 1, t: 1, "2": 1, k: 1, n: 1, b: 1, u: 1, r: 1, f: 1, p: 1, a: 1, e: 0, x: 0 },
@@ -1040,25 +939,7 @@ const chainChia = chainSub({
   ),
 });
 
-/**
- * Every blockchain or smart-contract tool this guard knows, by the file
- * its command line names. The defect they share is one: `shellWrites`
- * counted only redirects, `tee` and in-place edits, so `forge build`,
- * `solc --bin -o gen/out Token.sol`, `npx hardhat compile`, `anchor
- * build`, `solana-keygen new --outfile gen/id.json`, `circom
- * circuit.circom --r1cs --wasm -o gen/zk` and `bitcoind -datadir
- * gen/node` wrote into a generated tree, an evidence directory or a
- * new document's home without the guard ever seeing a write. A tool
- * that only prints, talks to a node or writes under the home
- * directory (`cast call`, `solana balance`, `spl-token mint`, a bare
- * `solc --bin Token.sol`, `snarkjs groth16 verify`) names no file
- * here and stays silent; a fixed default name (`forge`'s `out/`,
- * `anchor`'s `target/`, `hardhat`'s `artifacts/`, the test
- * validator's `test-ledger/`) is counted, and so is a derived name
- * (`circom`'s `<circuit>.r1cs`, `solang`'s `<contract>.so`).
- */
 const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
-  // EVM toolchains and compilers.
   forge: chainForge,
   cast: chainCast,
   anvil: chainAnvil,
@@ -1086,7 +967,6 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
   }),
   seth: CHAIN_SILENT,
   hevm: CHAIN_SILENT,
-  // Ethereum clients and validators.
   geth: chainGeth,
   clef: chainSub({
     newaccount: chainOption({ keystore: 1, "configdir": 1 }, ["keystore"]),
@@ -1102,7 +982,6 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
   teku: chainNode(["data-path", "output-file"], { "data-path": 1, "output-file": 1, network: 1, "ee-endpoint": 1, "rest-api-port": 1 }),
   lodestar: chainNode(["dataDir", "data-dir"], { dataDir: 1, "data-dir": 1, network: 1, port: 1, "execution.urls": 1 }),
   "mev-boost": CHAIN_SILENT,
-  // Solana.
   anchor: chainAnchor,
   solana: chainSolana,
   "solana-keygen": chainSolanaKeygen,
@@ -1121,7 +1000,6 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
   avm: CHAIN_SILENT,
   "cargo-build-sbf": chainOption({ "sbf-out-dir": 1, "out-dir": 1, "manifest-path": 1, "tools-version": 1, arch: 1 }, ["sbf-out-dir", "out-dir"], { defaultFile: "target/deploy" }),
   "cargo-build-bpf": chainOption({ "bpf-out-dir": 1, "out-dir": 1, "manifest-path": 1 }, ["bpf-out-dir", "out-dir"], { defaultFile: "target/deploy" }),
-  // Cosmos.
   ignite: chainIgnite,
   gaiad: chainCosmos,
   osmosisd: chainCosmos,
@@ -1135,7 +1013,6 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
   neutrond: chainCosmos,
   archwayd: chainCosmos,
   strided: chainCosmos,
-  // Move, Stellar and NEAR.
   sui: chainSui,
   aptos: chainAptos,
   move: chainSub({
@@ -1151,7 +1028,6 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
     build: chainFixed("target/near", { "manifest-path": 1, "no-abi": 0 }),
     new: chainOperand(0, {}),
   }),
-  // Starknet, Cairo, Noir and zero-knowledge circuits.
   scarb: chainScarb,
   starkli: chainStarkli,
   "cairo-compile": chainOption({ output: 1, o: 1, "cairo-path": 1, "no-debug-info": 0 }, ["output", "o"]),
@@ -1167,7 +1043,6 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
     build: chainFixed("target", { "elf-name": 1, "docker": 0 }),
     new: chainOperand(0, {}),
   }),
-  // Bitcoin and Lightning.
   bitcoind: chainOption({ datadir: 1, conf: 1, port: 1, rpcport: 1, daemon: 0, server: 0, txindex: 0, prune: 1 }, ["datadir"]),
   "bitcoin-cli": chainBitcoinCli,
   "bitcoin-tx": CHAIN_SILENT,
@@ -1186,7 +1061,6 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
   "lightning-cli": CHAIN_SILENT,
   hsmtool: chainSub({ generatehsm: chainOperand(0, {}) }),
   eclair: chainNode(["datadir"], { datadir: 1, "server.port": 1, alias: 1 }),
-  // Substrate and Polkadot.
   polkadot: chainSubstrate,
   kusama: chainSubstrate,
   moonbeam: chainSubstrate,
@@ -1204,14 +1078,12 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
     new: chainOperand(0, {}),
     "export-abi": chainOption({ output: 1, o: 1, json: 0 }, ["output", "o"]),
   }),
-  // Cardano, Algorand, Tezos and Flow.
   "cardano-cli": chainCardanoCli,
   "cardano-node": chainNode(["database-path", "socket-path"], { "database-path": 1, "socket-path": 1, config: 1, topology: 1, port: 1, host: 1 }, /^run\b/),
   goal: chainGoal,
   "tezos-client": CHAIN_SILENT,
   "octez-client": CHAIN_SILENT,
   flow: chainFlow,
-  // Filecoin, IPFS, Chia and mining.
   lotus: chainLotus,
   forest: chainForest,
   "forest-cli": chainForest,
@@ -1223,14 +1095,12 @@ const CHAIN_TOOLS: Record<string, (args: string[]) => string[]> = {
   ethminer: CHAIN_SILENT,
 };
 
-/** The files a blockchain or smart-contract tool in this segment writes, runner and all. */
 function chainWrites(words: string[]): string[] {
   const { words: command, extra } = chainCommand(words);
   const tool = Object.hasOwn(CHAIN_TOOLS, command[0] ?? "") ? CHAIN_TOOLS[command[0]!]! : undefined;
   return chainTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a blockchain or smart-contract tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;
